@@ -1,0 +1,2 @@
+[alias]
+cov = ["llvm-cov", "--workspace", "--lcov", "--output-path", "coverage/lcov.info", "--ignore-filename-regex", ".*/\\.cargo/registry/.*|.*/rustc/.*|.*/target/.*"]
