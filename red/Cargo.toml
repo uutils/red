@@ -1,6 +1,6 @@
 [package]
 name = "red-sed"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2021"
 description = "An experimental drop-in replacement for GNU sed, written in Rust"
 license = "MIT"
