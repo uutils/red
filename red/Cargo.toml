@@ -1,7 +1,20 @@
 [package]
-name = "red"
+name = "red-sed"
 version = "1.0.0"
 edition = "2021"
+description = "An experimental drop-in replacement for GNU sed, written in Rust"
+license = "MIT"
+repository = "https://github.com/vyavdoshenko/red"
+keywords = ["sed", "text-processing", "cli", "unix"]
+categories = ["command-line-utilities", "text-processing"]
+
+[lib]
+name = "red"
+path = "src/lib.rs"
+
+[[bin]]
+name = "red"
+path = "src/main.rs"
 
 [features]
 default = []
