@@ -144,6 +144,11 @@ Pre-built binaries are available on the [Releases](https://github.com/vyavdoshen
 
 ### Install
 
+**From crates.io:**
+```bash
+cargo install red-sed
+```
+
 **Linux:**
 ```bash
 curl -LO https://github.com/vyavdoshenko/red/releases/latest/download/red-linux-x86_64-musl.tar.gz
