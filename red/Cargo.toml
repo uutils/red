@@ -40,3 +40,7 @@ assert_cmd = "2.0"
 predicates = "3.1"
 tempfile = "3.10"
 assert_fs = "1.1"
+
+[profile.release]
+lto = true
+codegen-units = 1
