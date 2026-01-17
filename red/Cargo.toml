@@ -4,6 +4,7 @@ version = "1.0.1"
 edition = "2021"
 description = "An experimental drop-in replacement for GNU sed, written in Rust"
 license = "MIT"
+readme = "../README.md"
 repository = "https://github.com/vyavdoshenko/red"
 keywords = ["sed", "text-processing", "cli", "unix"]
 categories = ["command-line-utilities", "text-processing"]
