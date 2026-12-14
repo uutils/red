@@ -376,11 +376,23 @@ impl Parser {
             // Word character class \w (GNU extension)
             Some('w') => {
                 self.consume();
-                // \w matches [[:alnum:]_] (alphanumeric + underscore)
-                let mut charset = CharSet::new();
-                charset.add_posix_class(PosixClass::Alnum);
-                charset.add_char('_');
-                Ok(RegexNode::CharClass(charset))
+                Ok(RegexNode::CharClass(word_charset()))
+            }
+
+            // \W, \s and \S (GNU extensions). Under --posix GNU sed treats
+            // them as the plain letters, which the literal-escape arm below
+            // already does.
+            Some('W') if !self.posix_mode => {
+                self.consume();
+                Ok(RegexNode::NegatedCharClass(word_charset()))
+            }
+            Some('s') if !self.posix_mode => {
+                self.consume();
+                Ok(RegexNode::CharClass(space_charset()))
+            }
+            Some('S') if !self.posix_mode => {
+                self.consume();
+                Ok(RegexNode::NegatedCharClass(space_charset()))
             }
 
             // Escape sequences
@@ -661,6 +673,21 @@ impl Parser {
     }
 }
 
+/// Set matched by \w; \W is its complement
+fn word_charset() -> CharSet {
+    let mut charset = CharSet::new();
+    charset.add_posix_class(PosixClass::Alnum);
+    charset.add_char('_');
+    charset
+}
+
+/// Set matched by \s; \S is its complement
+fn space_charset() -> CharSet {
+    let mut charset = CharSet::new();
+    charset.add_posix_class(PosixClass::Space);
+    charset
+}
+
 /// Parse BRE pattern
 pub fn parse_bre(pattern: &str, posix_mode: bool) -> Result<CompiledRegex> {
     Parser::new(pattern, false, posix_mode).parse()
@@ -804,6 +831,68 @@ mod tests {
                 assert!(!set.matches('x')); // x is NOT in set [abc]
             }
             _ => panic!("expected NegatedCharClass"),
+        }
+    }
+
+    #[test]
+    fn test_parse_gnu_class_escapes() {
+        // (pattern, node is negated, chars the underlying set contains, chars it lacks)
+        let cases: [(&str, bool, &[char], &[char]); 4] = [
+            (
+                "\\w",
+                false,
+                &['a', 'Z', '0', '_', 'Ü'],
+                &[' ', '\t', '-', '!'],
+            ),
+            (
+                "\\W",
+                true,
+                &['a', 'Z', '0', '_', 'Ü'],
+                &[' ', '\t', '-', '!'],
+            ),
+            (
+                "\\s",
+                false,
+                &[' ', '\t', '\n', '\r'],
+                &['a', 's', '_', '-'],
+            ),
+            ("\\S", true, &[' ', '\t', '\n', '\r'], &['a', 'S', '_', '-']),
+        ];
+        for (pat, negated, inside, outside) in cases {
+            for parse in [parse_bre, parse_ere] {
+                let set = match (parse(pat, false).unwrap().ast, negated) {
+                    (RegexNode::CharClass(set), false) => set,
+                    (RegexNode::NegatedCharClass(set), true) => set,
+                    (ast, _) => panic!("{pat}: unexpected node {ast:?}"),
+                };
+                for &c in inside {
+                    assert!(set.matches(c), "{pat}: set should contain {c:?}");
+                }
+                for &c in outside {
+                    assert!(!set.matches(c), "{pat}: set should not contain {c:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_parse_gnu_class_escapes_posix_mode_are_literal() {
+        // GNU sed --posix treats \s, \S and \W as the plain letters
+        for (pat, ch) in [("\\s", 's'), ("\\S", 'S'), ("\\W", 'W')] {
+            assert_eq!(parse_bre(pat, true).unwrap().ast, RegexNode::Literal(ch));
+        }
+    }
+
+    #[test]
+    fn test_parse_gnu_class_escapes_in_bracket_are_literal() {
+        // Inside [...] GNU sed reads \s as backslash and 's', not whitespace
+        match parse_bre("[\\s]", false).unwrap().ast {
+            RegexNode::CharClass(set) => {
+                assert!(set.matches('\\'));
+                assert!(set.matches('s'));
+                assert!(!set.matches(' '));
+            }
+            ast => panic!("expected CharClass, got {ast:?}"),
         }
     }
 
