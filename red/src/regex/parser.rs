@@ -373,15 +373,11 @@ impl Parser {
                 Ok(RegexNode::EndWord)
             }
 
-            // Word character class \w (GNU extension)
-            Some('w') => {
+            // GNU extensions; under --posix they fall through to plain letters.
+            Some('w') if !self.posix_mode => {
                 self.consume();
                 Ok(RegexNode::CharClass(word_charset()))
             }
-
-            // \W, \s and \S (GNU extensions). Under --posix GNU sed treats
-            // them as the plain letters, which the literal-escape arm below
-            // already does.
             Some('W') if !self.posix_mode => {
                 self.consume();
                 Ok(RegexNode::NegatedCharClass(word_charset()))
@@ -877,9 +873,11 @@ mod tests {
 
     #[test]
     fn test_parse_gnu_class_escapes_posix_mode_are_literal() {
-        // GNU sed --posix treats \s, \S and \W as the plain letters
-        for (pat, ch) in [("\\s", 's'), ("\\S", 'S'), ("\\W", 'W')] {
-            assert_eq!(parse_bre(pat, true).unwrap().ast, RegexNode::Literal(ch));
+        // GNU sed --posix treats \w, \W, \s and \S as the plain letters
+        for (pat, ch) in [("\\w", 'w'), ("\\W", 'W'), ("\\s", 's'), ("\\S", 'S')] {
+            for parse in [parse_bre, parse_ere] {
+                assert_eq!(parse(pat, true).unwrap().ast, RegexNode::Literal(ch));
+            }
         }
     }
 

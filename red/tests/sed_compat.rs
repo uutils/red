@@ -365,6 +365,20 @@ fn class_escape_in_address() {
 }
 
 #[test]
+fn class_escape_posix_is_plain_letter() {
+    // --posix turns off the GNU class escapes: \w is the letter w, like \W
+    for (script, expected) in [
+        ("s/\\w/X/g", "a_X W-s S\n"),
+        ("s/\\W/X/g", "a_w X-s S\n"),
+        ("s/\\s/X/g", "a_w W-X S\n"),
+        ("s/\\S/X/g", "a_w W-s X\n"),
+    ] {
+        assert_class_escape(script, b"a_w W-s S\n", &["--posix"], expected.as_bytes());
+    }
+    assert_class_escape("/\\w/p", b"a_w\nxyz\n", &["--posix", "-n"], b"a_w\n");
+}
+
+#[test]
 fn class_escape_inside_bracket_is_backslash_and_letter() {
     // GNU sed reads [\s] as the set {'\\', 's'}, not as whitespace
     assert_class_escape("s/[\\s]/X/g", b"as \\b\n", &[], b"aX Xb\n");
