@@ -276,6 +276,115 @@ fn edge_empty_pattern_reuse() {
 }
 
 // ============================================================================
+// GNU Regex Class Escapes (\w \W \s \S)
+// ============================================================================
+//
+// Expected outputs are GNU sed 4.10's, checked even when `sed` isn't GNU sed.
+
+fn assert_class_escape(script: &str, input: &[u8], args: &[&str], expected: &[u8]) {
+    let mut cmd = assert_cmd::Command::cargo_bin("red").unwrap();
+    #[cfg(windows)]
+    cmd.arg("-b");
+    let out = cmd
+        .env("LC_ALL", "C.UTF-8")
+        .args(args)
+        .arg("-e")
+        .arg(script)
+        .write_stdin(input)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "red {args:?} {script:?} failed");
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(expected),
+        "red {args:?} {script:?}"
+    );
+    // MSYS2 sed mangles these escapes once LC_ALL is set
+    #[cfg(not(windows))]
+    {
+        let r = common::compare_sed_red_bytes(script, input, args, Some(("LC_ALL", "C.UTF-8")));
+        assert_match!(r, format!("GNU sed vs red: {args:?} {script:?}"));
+    }
+}
+
+#[test]
+fn class_escape_space_bre() {
+    assert_class_escape("s/\\s\\+/_/", b"aa  b\n", &[], b"aa_b\n");
+}
+
+#[test]
+fn class_escape_non_space_bre() {
+    assert_class_escape("s/\\S\\+/W/", b"aa  b\n", &[], b"W  b\n");
+}
+
+#[test]
+fn class_escape_non_word_bre() {
+    assert_class_escape("s/\\W/_/g", b"a-b c!d_e\n", &[], b"a_b_c_d_e\n");
+}
+
+#[test]
+fn class_escape_space_ere() {
+    assert_class_escape("s/\\s+/_/g", b"a  b\t c\n", &["-E"], b"a_b_c\n");
+}
+
+#[test]
+fn class_escape_non_space_ere() {
+    assert_class_escape("s/\\S+/W/g", b"a  b\t c\n", &["-E"], b"W  W\t W\n");
+}
+
+#[test]
+fn class_escape_non_word_ere() {
+    assert_class_escape("s/\\W+/_/g", b"a, b;c\n", &["-E"], b"a_b_c\n");
+}
+
+#[test]
+fn class_escape_space_matches_tab() {
+    assert_class_escape("s/\\s/_/", b"a\tb\n", &[], b"a_b\n");
+}
+
+#[test]
+fn class_escape_space_matches_embedded_newline() {
+    assert_class_escape("N;s/\\s/_/", b"a\nb\n", &[], b"a_b\n");
+}
+
+#[test]
+fn class_escape_non_word_multibyte() {
+    // Ü and ñ are word characters in a UTF-8 locale; space and ! are not
+    assert_class_escape(
+        "s/\\W/_/g",
+        "Über ñ!\n".as_bytes(),
+        &[],
+        "Über_ñ_\n".as_bytes(),
+    );
+}
+
+#[test]
+fn class_escape_in_address() {
+    assert_class_escape("/^\\S*$/p", b"ab\nc d\n", &["-n"], b"ab\n");
+    assert_class_escape("/\\s/d", b"ab\nc d\n", &[], b"ab\n");
+}
+
+#[test]
+fn class_escape_posix_is_plain_letter() {
+    // --posix turns off the GNU class escapes: \w is the letter w, like \W
+    for (script, expected) in [
+        ("s/\\w/X/g", "a_X W-s S\n"),
+        ("s/\\W/X/g", "a_w X-s S\n"),
+        ("s/\\s/X/g", "a_w W-X S\n"),
+        ("s/\\S/X/g", "a_w W-s X\n"),
+    ] {
+        assert_class_escape(script, b"a_w W-s S\n", &["--posix"], expected.as_bytes());
+    }
+    assert_class_escape("/\\w/p", b"a_w\nxyz\n", &["--posix", "-n"], b"a_w\n");
+}
+
+#[test]
+fn class_escape_inside_bracket_is_backslash_and_letter() {
+    // GNU sed reads [\s] as the set {'\\', 's'}, not as whitespace
+    assert_class_escape("s/[\\s]/X/g", b"as \\b\n", &[], b"aX Xb\n");
+}
+
+// ============================================================================
 // Locale Tests
 // ============================================================================
 
